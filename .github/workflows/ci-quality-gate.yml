@@ -1,0 +1,17 @@
+name: SEP490 CI Quality Gate
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+jobs:
+  check-structure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Skills & Repo Health
+        run: |
+          echo "Skills count: $(ls -1 .agents/skills | wc -l)"
+          git status

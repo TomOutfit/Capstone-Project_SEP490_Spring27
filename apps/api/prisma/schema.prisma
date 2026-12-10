@@ -1,0 +1,297 @@
+// KOC-Sync Prisma Schema (Draft v1.0 - matches Product/docs/erd.md)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  BRAND_MANAGER
+  CAMPAIGN_STAFF
+  KOC
+}
+
+enum BookingStatus {
+  INVITED
+  BRIEF_ACCEPTED
+  DRAFTING
+  IN_REVIEW
+  REVISION_REQUESTED
+  APPROVED
+  PUBLISHED
+  PAID
+  CANCELLED
+}
+
+enum VideoStatus {
+  PENDING_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+}
+
+enum RightsStatus {
+  ACTIVE
+  EXPIRING_SOON
+  EXPIRED
+}
+
+enum PayoutStatus {
+  PENDING
+  VIETQR_GENERATED
+  PAID
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  VERIFIED
+  DISPUTED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  fullName     String   @map("full_name") @db.VarChar(120)
+  email        String   @unique @db.VarChar(150)
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(KOC)
+  avatarUrl    String?  @map("avatar_url")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  kocProfile       KocProfile?
+  campaignsCreated Campaign[]        @relation("CampaignCreator")
+  videosReviewed   VideoSubmission[] @relation("VideoReviewer")
+  commentsAuthored VideoComment[]    @relation("CommentAuthor")
+  commentsResolved VideoComment[]    @relation("CommentResolver")
+  metricsVerified  AffiliateMetric[] @relation("MetricVerifier")
+  payoutsApproved  Payout[]          @relation("PayoutApprover")
+  notifications    Notification[]
+  aiMessages       AiMessage[]
+  auditLogs        AuditLog[]
+
+  @@map("users")
+}
+
+model KocProfile {
+  id             String  @id @default(uuid()) @db.Uuid
+  userId         String  @unique @map("user_id") @db.Uuid
+  handleTiktok   String? @map("handle_tiktok") @db.VarChar(100)
+  followersCount Int     @default(0) @map("followers_count")
+  engagementRate Decimal @default(0.00) @map("engagement_rate") @db.Decimal(5, 2)
+  niche          String? @db.VarChar(80)
+  bankBin        String? @map("bank_bin") @db.VarChar(20)
+  bankAccount    String? @map("bank_account") @db.VarChar(40)
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookings CampaignBooking[]
+
+  @@map("koc_profiles")
+}
+
+model Campaign {
+  id           String   @id @default(uuid()) @db.Uuid
+  brandName    String   @map("brand_name") @db.VarChar(120)
+  title        String   @db.VarChar(200)
+  briefSummary String   @map("brief_summary")
+  budgetVnd    Decimal  @map("budget_vnd") @db.Decimal(15, 2)
+  startDate    DateTime @map("start_date") @db.Date
+  endDate      DateTime @map("end_date") @db.Date
+  createdById  String?  @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  createdBy User?             @relation("CampaignCreator", fields: [createdById], references: [id])
+  bookings  CampaignBooking[]
+
+  @@map("campaigns")
+}
+
+model CampaignBooking {
+  id              String        @id @default(uuid()) @db.Uuid
+  campaignId      String        @map("campaign_id") @db.Uuid
+  kocId           String        @map("koc_id") @db.Uuid
+  agreedFeeVnd    Decimal       @map("agreed_fee_vnd") @db.Decimal(15, 2)
+  draftDeadline   DateTime?     @map("draft_deadline") @db.Timestamptz
+  publishDeadline DateTime?     @map("publish_deadline") @db.Timestamptz
+  status          BookingStatus @default(INVITED)
+  briefSignedAt   DateTime?     @map("brief_signed_at") @db.Timestamptz
+  publishedUrl    String?       @map("published_url")
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  campaign         Campaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  koc              KocProfile        @relation(fields: [kocId], references: [id], onDelete: Cascade)
+  videoSubmissions VideoSubmission[]
+  adUsageRights    AdUsageRights?
+  affiliateLinks   AffiliateLink[]
+  payouts          Payout[]
+  aiMessages       AiMessage[]
+
+  @@unique([campaignId, kocId])
+  @@map("campaign_bookings")
+}
+
+model VideoSubmission {
+  id            String      @id @default(uuid()) @db.Uuid
+  bookingId     String      @map("booking_id") @db.Uuid
+  versionNumber Int         @map("version_number")
+  storageKey    String      @map("storage_key")
+  videoUrl      String      @map("video_url")
+  thumbnailUrl  String?     @map("thumbnail_url")
+  durationSec   Int         @map("duration_sec")
+  fileSizeBytes BigInt?     @map("file_size_bytes")
+  mimeType      String?     @map("mime_type") @db.VarChar(60)
+  captionText   String?     @map("caption_text")
+  aiCompliance  Json?       @map("ai_compliance")
+  status        VideoStatus @default(PENDING_REVIEW)
+  reviewedById  String?     @map("reviewed_by") @db.Uuid
+  reviewedAt    DateTime?   @map("reviewed_at") @db.Timestamptz
+  submittedAt   DateTime    @default(now()) @map("submitted_at") @db.Timestamptz
+
+  booking    CampaignBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  reviewedBy User?           @relation("VideoReviewer", fields: [reviewedById], references: [id])
+  comments   VideoComment[]
+
+  @@unique([bookingId, versionNumber])
+  @@map("video_submissions")
+}
+
+model VideoComment {
+  id              String    @id @default(uuid()) @db.Uuid
+  submissionId    String    @map("submission_id") @db.Uuid
+  parentCommentId String?   @map("parent_comment_id") @db.Uuid
+  authorId        String?   @map("author_id") @db.Uuid
+  timestampSec    Int       @map("timestamp_sec")
+  commentText     String    @map("comment_text")
+  isResolved      Boolean   @default(false) @map("is_resolved")
+  resolvedById    String?   @map("resolved_by") @db.Uuid
+  resolvedAt      DateTime? @map("resolved_at") @db.Timestamptz
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  submission    VideoSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  parentComment VideoComment?   @relation("CommentThread", fields: [parentCommentId], references: [id])
+  replies       VideoComment[]  @relation("CommentThread")
+  author        User?           @relation("CommentAuthor", fields: [authorId], references: [id])
+  resolvedBy    User?           @relation("CommentResolver", fields: [resolvedById], references: [id])
+
+  @@map("video_comments")
+}
+
+model AdUsageRights {
+  id              String       @id @default(uuid()) @db.Uuid
+  bookingId       String       @unique @map("booking_id") @db.Uuid
+  channels        String[]
+  startDate       DateTime     @map("start_date") @db.Date
+  expiryDate      DateTime     @map("expiry_date") @db.Date
+  status          RightsStatus @default(ACTIVE)
+  consentSignedAt DateTime?    @map("consent_signed_at") @db.Timestamptz
+  renewalCount    Int          @default(0) @map("renewal_count")
+  autoAlertSent   Boolean      @default(false) @map("auto_alert_sent")
+  lastAlertSentAt DateTime?    @map("last_alert_sent_at") @db.Timestamptz
+  notes           String?
+
+  booking CampaignBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("ad_usage_rights")
+}
+
+model AffiliateLink {
+  id             String   @id @default(uuid()) @db.Uuid
+  bookingId      String   @map("booking_id") @db.Uuid
+  platform       String   @db.VarChar(40)
+  trackingCode   String   @unique @map("tracking_code") @db.VarChar(80)
+  shortUrl       String   @map("short_url")
+  targetUrl      String   @map("target_url")
+  commissionRate Decimal  @default(0.00) @map("commission_rate") @db.Decimal(5, 2)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  booking CampaignBooking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  metrics AffiliateMetric[]
+
+  @@map("affiliate_links")
+}
+
+model AffiliateMetric {
+  id                 String             @id @default(uuid()) @db.Uuid
+  affiliateLinkId    String             @map("affiliate_link_id") @db.Uuid
+  reportedDate       DateTime           @map("reported_date") @db.Date
+  clicks             Int                @default(0)
+  ordersCount        Int                @default(0) @map("orders_count")
+  gmvVnd             Decimal            @default(0.00) @map("gmv_vnd") @db.Decimal(15, 2)
+  commissionVnd      Decimal            @default(0.00) @map("commission_vnd") @db.Decimal(15, 2)
+  verificationStatus VerificationStatus @default(UNVERIFIED) @map("verification_status")
+  evidenceUrl        String?            @map("evidence_url")
+  verifiedById       String?            @map("verified_by") @db.Uuid
+  verifiedAt         DateTime?          @map("verified_at") @db.Timestamptz
+
+  affiliateLink AffiliateLink @relation(fields: [affiliateLinkId], references: [id], onDelete: Cascade)
+  verifiedBy    User?         @relation("MetricVerifier", fields: [verifiedById], references: [id])
+
+  @@unique([affiliateLinkId, reportedDate])
+  @@map("affiliate_metrics")
+}
+
+model Payout {
+  id             String       @id @default(uuid()) @db.Uuid
+  bookingId      String       @map("booking_id") @db.Uuid
+  milestoneName  String       @map("milestone_name") @db.VarChar(80)
+  amountVnd      Decimal      @map("amount_vnd") @db.Decimal(15, 2)
+  vietqrPayload  String?      @map("vietqr_payload")
+  status         PayoutStatus @default(PENDING)
+  transactionRef String?      @map("transaction_ref") @db.VarChar(100)
+  proofUrl       String?      @map("proof_url")
+  approvedById   String?      @map("approved_by") @db.Uuid
+  paidAt         DateTime?    @map("paid_at") @db.Timestamptz
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  booking    CampaignBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  approvedBy User?           @relation("PayoutApprover", fields: [approvedById], references: [id])
+
+  @@map("payouts")
+}
+
+model Notification {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  type       String   @db.VarChar(40)
+  title      String   @db.VarChar(160)
+  body       String
+  entityType String?  @map("entity_type") @db.VarChar(60)
+  entityId   String?  @map("entity_id") @db.Uuid
+  isRead     Boolean  @default(false) @map("is_read")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model AiMessage {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  bookingId  String?  @map("booking_id") @db.Uuid
+  senderRole String   @map("sender_role") @db.VarChar(20)
+  content    String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking CampaignBooking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@map("ai_messages")
+}
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String   @db.VarChar(80)
+  entityType String   @map("entity_type") @db.VarChar(60)
+  entityId   String?  @map("entity_id") @db.Uuid
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@map("audit_logs")
+}

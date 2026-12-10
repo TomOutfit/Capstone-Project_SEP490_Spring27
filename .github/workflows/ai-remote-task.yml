@@ -1,0 +1,105 @@
+name: Remote AI Task Runner
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  run-ai-task:
+    if: >
+      (github.event_name == 'issues' && github.event.label.name == 'ai-task') ||
+      (github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '/ai '))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Parse Task Instruction
+        id: task
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          if [ "$EVENT_NAME" = "issues" ]; then
+            echo "title=$ISSUE_TITLE" >> $GITHUB_OUTPUT
+            {
+              echo "prompt<<EOF"
+              echo "$ISSUE_TITLE"
+              echo ""
+              echo "$ISSUE_BODY"
+              echo "EOF"
+            } >> $GITHUB_OUTPUT
+          else
+            CLEAN_CMD="${COMMENT_BODY#/ai }"
+            echo "title=Issue #${{ github.event.issue.number }}: ${CLEAN_CMD:0:60}" >> $GITHUB_OUTPUT
+            {
+              echo "prompt<<EOF"
+              echo "$CLEAN_CMD"
+              echo "EOF"
+            } >> $GITHUB_OUTPUT
+          fi
+
+      - name: Run AI CLI Agent (Attach CLI later)
+        env:
+          TASK_PROMPT: ${{ steps.task.outputs.prompt }}
+          # GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          echo "Received remote task:"
+          echo "$TASK_PROMPT"
+          # TODO: Attach your chosen CLI agent here when ready, e.g.:
+          # npx @google/gemini-cli -p "$TASK_PROMPT" --yolo
+          # npx @anthropic-ai/claude-code -p "$TASK_PROMPT" --dangerously-skip-permissions
+
+      - name: Create Pull Request if Changes Exist
+        id: create_pr
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: "feat(ai): ${{ steps.task.outputs.title }}"
+          branch: "ai/issue-${{ github.event.issue.number }}"
+          delete-branch: true
+          title: "🤖 [AI Task] ${{ steps.task.outputs.title }}"
+          body: |
+            Automated changes generated for issue #${{ github.event.issue.number }}.
+
+            **Prompt:**
+            > ${{ steps.task.outputs.title }}
+
+      - name: Notify Discord Webhook (Optional)
+        if: env.DISCORD_WEBHOOK != ''
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          PR_URL: ${{ steps.create_pr.outputs.pull-request-url }}
+        run: |
+          MSG="🤖 **AI Task Finished** for Issue #${{ github.event.issue.number }}: ${{ steps.task.outputs.title }}"
+          if [ -n "$PR_URL" ]; then
+            MSG="$MSG\n🔗 PR: $PR_URL"
+          fi
+          curl -H "Content-Type: application/json" -d "{\"content\": \"$MSG\"}" "$DISCORD_WEBHOOK"
+
+      - name: Comment Summary on Issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const prUrl = "${{ steps.create_pr.outputs.pull-request-url }}";
+            const body = prUrl
+              ? `✅ **Remote AI Task completed!** Pull Request created: ${prUrl}`
+              : `🤖 **Remote AI Task received:** \`${{ steps.task.outputs.title }}\`\n\n*(Attach your preferred AI CLI command in \`.github/workflows/ai-remote-task.yml\` to enable automated PR generation.)*`;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });
