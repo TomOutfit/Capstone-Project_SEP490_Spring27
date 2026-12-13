@@ -1,29 +1,44 @@
-# KOC-Sync — Product Skeleton (Draft v0.1)
+# KOC-Sync
 
-> **Lưu ý:** Đây là **khung code cơ bản bản Draft** được dựng theo bộ tài liệu thiết kế trong `docs/` để nhóm 5 thành viên bắt đầu chia module triển khai trong tháng 12.
+**KOL/KOC Campaign Management, Video Versioning, and Ad Usage Rights Platform**  
+*FPT University Capstone Project — SEP490 (Spring 2027)*
 
-## Tài liệu thiết kế
-- [Kế hoạch tổng thể](../DESIGN_PLAN.md)
-- [Phase 1: ERD & State Machine](./docs/erd.md)
-- [Phase 2: API Contract & RBAC](./docs/api-spec.md)
-- [Phase 3: UI/UX Design System & Wireframes](./docs/ui-ux-spec.md)
+---
 
-## Cấu trúc thư mục
+## Overview
+
+Brands and marketing agencies managing dozens of KOL/KOC creators via chat and spreadsheets often face missed content deadlines, fragmented video revision feedback, unverified Affiliate performance, and legal risks from expired paid-ad usage rights.
+
+**KOC-Sync** unifies the end-to-end creator collaboration lifecycle into a single platform—connecting **Brand/Agency Control Tower (Web)** and **Creator App (Mobile)**—covering campaign booking, digital E-Sign briefs, frame-accurate video versioning, ad-rights expiry governance, and VietQR milestone payouts.
+
+## Key Capabilities
+
+- **Campaign Funnel & E-Sign Briefs:** Track creators across `Invited → Accepted → Drafting → Review → Approved → Paid` with digital brief acceptance and immutable audit trails.
+- **Video Versioning & Safe-Zone Studio:** Side-by-side `v1/v2` draft comparison, TikTok/Reels safe-zone overlay, and timestamped revision pins.
+- **Ad Usage Rights Governance:** Real-time license countdowns, automated expiry alerts, and `+30d` usage-rights extensions.
+- **Affiliate & VietQR Payouts:** CSV order commission reconciliation, ACID-safe milestone settlement, and instant VietQR payload generation.
+- **SyncBot AI Copilot (Read-Only):** Natural-language assistant for campaign status, deadline reminders, and policy queries with strict human-in-the-loop approval.
+
+## Architecture & Tech Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **Web Control Tower** | Next.js (App Router), TypeScript, Tailwind CSS |
+| **Creator Mobile App** | Flutter 3.x (5-tab experience: Briefs, Upload, Revisions, Payouts, SyncBot) |
+| **Backend & Data** | NestJS (Modular Monolith), Prisma ORM, PostgreSQL, Redis |
+| **Media & Integrations** | S3 / MinIO Presigned Storage, FFmpeg, VietQR / PayOS Webhook, FCM |
+
+## Repository Structure
+
 ```text
-Product/
 ├── apps/
-│   ├── api/       # NestJS Modular Monolith + Prisma (PostgreSQL)
-│   ├── web/       # Next.js App Router (Web Control Tower)
-│   └── mobile/    # Flutter 3.x (KOC Mobile App - 4 tabs)
-├── infra/
-│   └── docker-compose.yml  # PostgreSQL, Redis, MinIO (S3 local)
-└── docs/          # Tài liệu thiết kế kiến trúc, ERD, API, UI/UX
+│   ├── api/        # NestJS Modular Monolith + Prisma (PostgreSQL)
+│   ├── web/        # Next.js Web Control Tower
+│   └── mobile/     # Flutter KOC Mobile App
+├── infra/          # Docker Compose (PostgreSQL, Redis, MinIO)
+└── docs/           # Architecture, ERD, API Contract & UI/UX Specs
 ```
 
-## Khởi chạy Hạ tầng Dev (Draft)
-1. Copy `.env.example` thành `.env` và điền thông số phù hợp.
-2. Chạy database, cache & object storage:
-   ```bash
-   docker compose -f infra/docker-compose.yml up -d
-   ```
-3. Cài đặt dependencies từng app (`apps/api`, `apps/web`, `apps/mobile`) khi bắt đầu sprint code.
+---
+
+*Built for **SEP490 — Spring 2027**, Software Engineering, FPT University.*
