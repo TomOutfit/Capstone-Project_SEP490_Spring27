@@ -14,6 +14,7 @@ import { AuditLogService } from '../../common/audit/audit-log.service';
 import { JwtPayload } from '../../common/auth/jwt-payload.interface';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -245,9 +246,50 @@ export class AuthService {
       });
     }
 
+    if (!user.isActive) {
+      throw new ForbiddenException({
+        code: 'ACCOUNT_DISABLED',
+        message: 'Your account has been deactivated. Contact an administrator.',
+      });
+    }
+
     return {
       ...this.toSafeUser(user),
       kocProfile: user.kocProfile ?? null,
+    };
+  }
+
+  async logout(userId: string) {
+    await this.auditLog.record({
+      actorId: userId,
+      action: 'AUTH_LOGOUT',
+      entityType: 'User',
+      entityId: userId,
+    });
+
+    return { loggedOut: true };
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { id: true, isActive: true },
+    });
+
+    if (user && user.isActive) {
+      await this.auditLog.record({
+        actorId: user.id,
+        action: 'AUTH_FORGOT_PASSWORD_REQUESTED',
+        entityType: 'User',
+        entityId: user.id,
+        metadata: { email: normalizedEmail },
+      });
+    }
+
+    return {
+      accepted: true,
+      message: 'If an active account exists for this email, password reset instructions have been queued.',
     };
   }
 

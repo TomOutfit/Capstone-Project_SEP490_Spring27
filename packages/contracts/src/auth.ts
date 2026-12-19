@@ -31,6 +31,19 @@ export interface ChangePasswordRequestDto {
   newPassword: string;
 }
 
+export interface ForgotPasswordRequestDto {
+  email: string;
+}
+
+export interface ForgotPasswordResponseDto {
+  accepted: boolean;
+  message: string;
+}
+
+export interface LogoutResponseDto {
+  loggedOut: boolean;
+}
+
 export interface AuthTokensResponseDto {
   accessToken: string;
   refreshToken: string;
