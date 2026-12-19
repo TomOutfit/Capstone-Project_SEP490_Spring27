@@ -34,10 +34,10 @@
 
 ### Nhóm Error Code chuẩn
 - `400` `VALIDATION_ERROR` / `INVALID_STATE_TRANSITION`
-- `401` `UNAUTHORIZED` / `TOKEN_EXPIRED`
-- `403` `FORBIDDEN_ROLE` / `NOT_BOOKING_OWNER`
+- `401` `UNAUTHORIZED` / `TOKEN_EXPIRED` / `INVALID_CREDENTIALS`
+- `403` `FORBIDDEN_ROLE` / `ACCOUNT_DISABLED` / `NOT_BOOKING_OWNER`
 - `404` `RESOURCE_NOT_FOUND`
-- `409` `DUPLICATE_BOOKING` / `VERSION_CONFLICT`
+- `409` `EMAIL_ALREADY_EXISTS` / `DUPLICATE_BOOKING` / `VERSION_CONFLICT`
 
 ---
 
@@ -63,12 +63,17 @@
 
 ## 3. Danh sách Endpoint Cốt lõi
 
-### 3.1. Auth & Profile
+### 3.1. System Health, Auth & Profile
 | Method | Endpoint | Mô tả | Role |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/health` | Kiểm tra trạng thái API & kết nối PostgreSQL | Public |
+| `POST` | `/auth/register` | Đăng ký tài khoản mới (`KOC`, `BRAND_MANAGER`, `CAMPAIGN_STAFF`) | Public |
 | `POST` | `/auth/login` | Đăng nhập, trả về `accessToken`, `refreshToken`, `user` | Public |
-| `POST` | `/auth/refresh` | Cấp lại `accessToken` | Public |
-| `GET` | `/auth/me` | Lấy thông tin user + `koc_profile` (nếu là KOC) | All |
+| `POST` | `/auth/refresh` | Cấp lại `accessToken` + `refreshToken` | Public |
+| `POST` | `/auth/forgot-password` | Yêu cầu đặt lại mật khẩu (không lộ email tồn tại, ghi `AuditLog`) | Public |
+| `POST` | `/auth/change-password` | Đổi mật khẩu tài khoản đang đăng nhập | All |
+| `POST` | `/auth/logout` | Đăng xuất và ghi nhận sự kiện `AUTH_LOGOUT` vào `audit_logs` | All |
+| `GET` | `/auth/me` | Lấy thông tin user + `koc_profile` (nếu là KOC; chặn nếu `is_active = false`) | All |
 | `PATCH` | `/koc-profiles/me` | Cập nhật TikTok handle, `bank_bin`, `bank_account` | `KOC` |
 | `GET` | `/kocs` | Tìm kiếm danh sách KOC theo niche, followers, ER | `BRAND_MANAGER`, `CAMPAIGN_STAFF` |
 
